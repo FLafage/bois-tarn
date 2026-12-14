@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#ffffff" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
   <title>Le bois des Fernandez</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -26,7 +26,7 @@
       --green-bg: rgba(240, 253, 244, 0.96);
       --amber-bg: rgba(255, 251, 235, 0.96);
       --blue: #2563eb;
-      --shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
       --radius: 16px;
     }
 
@@ -36,6 +36,7 @@
       margin: 0;
       padding: 0;
       width: 100%;
+      height: 100vh;
       height: 100dvh;
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
@@ -45,11 +46,12 @@
 
     #map { width: 100%; height: 100%; z-index: 1; }
 
+    /* === Bandeau supérieur (mobile : pleine largeur / PC : ancré en haut à gauche) === */
     .top-bar {
       position: fixed;
-      top: calc(12px + env(safe-area-inset-top));
-      left: 12px;
-      right: 12px;
+      top: calc(10px + env(safe-area-inset-top));
+      left: 10px;
+      right: 10px;
       z-index: 1000;
       display: flex;
       flex-direction: column;
@@ -63,12 +65,12 @@
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-radius: var(--radius);
-      padding: 13px 16px;
+      padding: 11px 14px;
       box-shadow: var(--shadow);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       border: 2px solid rgba(255, 255, 255, 0.85);
       transition: background 0.25s ease, border-color 0.25s ease;
     }
@@ -76,9 +78,9 @@
     .status-card.state-inside { background: var(--green-bg); border-color: var(--green); }
     .status-card.state-outside { background: var(--amber-bg); border-color: var(--accent); }
 
-    .status-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .status-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
     .status-dot {
-      width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
+      width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
       background: var(--accent);
     }
     .status-card.state-inside .status-dot {
@@ -90,20 +92,34 @@
       box-shadow: 0 0 0 5px rgba(217, 119, 6, 0.2);
     }
 
+    .status-text { min-width: 0; flex: 1; }
     .status-title {
-      font-size: 16px; font-weight: 800; line-height: 1.2;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: clamp(14.5px, 3.8vw, 16px);
+      font-weight: 800;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .status-card.state-inside .status-title { color: #14532d; }
     .status-card.state-outside .status-title { color: #92400e; }
 
-    .status-sub { font-size: 13px; color: var(--text-muted); margin-top: 3px; font-weight: 500; }
+    .status-sub {
+      font-size: clamp(12px, 3.1vw, 13px);
+      color: var(--text-muted);
+      margin-top: 2px;
+      font-weight: 500;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
 
     .status-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
 
     .accuracy-badge, .offline-pill {
-      font-size: 11.5px; font-weight: 700;
-      padding: 4px 9px; border-radius: 999px;
+      font-size: 11px; font-weight: 700;
+      padding: 3px 8px; border-radius: 999px;
       background: rgba(15, 23, 42, 0.08);
       color: var(--text-main);
       display: none;
@@ -113,66 +129,92 @@
     .offline-pill { background: #1e293b; color: #fff; }
     .offline-pill.visible { display: inline-block; }
 
+    /* Barre de couches : 1 seule ligne scrollable sur mobile pour préserver la carte */
     .layer-bar {
       pointer-events: auto;
       display: flex;
       gap: 6px;
-      align-self: flex-start;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 2px 0 4px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
     }
+    .layer-bar::-webkit-scrollbar { display: none; }
 
     .chip {
+      flex: 0 0 auto;
+      white-space: nowrap;
       border: none;
       background: var(--bg-glass);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       color: var(--text-main);
-      font-size: 13px; font-weight: 600;
-      padding: 8px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 12px;
       border-radius: 999px;
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
       cursor: pointer;
+      transition: background 0.15s ease, transform 0.12s ease;
     }
+    .chip:active { transform: scale(0.96); }
     .chip.active { background: var(--text-main); color: #fff; }
     .chip.cadastre-on { background: var(--accent); color: #fff; }
     .chip.offline-ready { background: var(--green); color: #fff; }
     .chip.offline-busy { background: var(--blue); color: #fff; }
 
-    .gps-cta {
+    /* === Zone inférieure unifiée (zéro chevauchement GPS / parcelles) === */
+    .bottom-ui {
       position: fixed;
-      right: 14px;
-      bottom: calc(96px + env(safe-area-inset-bottom));
+      left: 0;
+      right: 0;
+      bottom: calc(20px + env(safe-area-inset-bottom));
       z-index: 1000;
-      height: 52px;
-      padding: 0 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .gps-row {
+      display: flex;
+      justify-content: flex-end;
+      padding: 0 12px;
+      pointer-events: none;
+    }
+
+    .gps-cta {
+      pointer-events: auto;
+      height: 48px;
+      padding: 0 16px;
       border-radius: 999px;
       border: 2px solid #fff;
       background: var(--blue);
       color: #fff;
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
       box-shadow: var(--shadow);
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       cursor: pointer;
       transition: transform 0.15s ease, background 0.2s ease;
     }
     .gps-cta:active { transform: scale(0.96); }
     .gps-cta.tracking { background: var(--text-main); }
     .gps-cta.recenter { background: var(--blue); }
-    .gps-cta svg { width: 20px; height: 20px; flex-shrink: 0; }
+    .gps-cta svg { width: 19px; height: 19px; flex-shrink: 0; }
 
     .parcel-dock {
-      position: fixed;
-      left: 0; right: 0;
-      bottom: calc(12px + env(safe-area-inset-bottom));
-      z-index: 1000;
+      pointer-events: auto;
       display: flex;
-      gap: 10px;
-      padding: 4px 14px;
+      gap: 8px;
+      padding: 2px 12px;
       overflow-x: auto;
       scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
     }
     .parcel-dock::-webkit-scrollbar { display: none; }
 
@@ -183,16 +225,22 @@
       -webkit-backdrop-filter: blur(12px);
       border: 2px solid transparent;
       border-radius: 14px;
-      padding: 10px 14px;
+      padding: 9px 13px;
       box-shadow: var(--shadow);
       cursor: pointer;
       text-align: left;
-      min-width: 122px;
+      min-width: 112px;
+      transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
     }
+    .parcel-pill:active { transform: scale(0.97); }
     .parcel-pill.active { border-color: var(--accent); background: #fff; }
-    .pill-name { font-size: 14px; font-weight: 700; color: var(--text-main); }
-    .pill-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .pill-name { font-size: 13.5px; font-weight: 700; color: var(--text-main); white-space: nowrap; }
+    .pill-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; }
 
+    /* Contrôles de zoom (visibles uniquement sur PC / grand écran) */
+    .leaflet-top.leaflet-right { display: none; }
+
+    /* Étiquettes parcelles et mesures de bordures */
     .parcel-label {
       background: rgba(15, 23, 42, 0.84);
       color: #fff;
@@ -205,7 +253,7 @@
     }
 
     .edge-label {
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.92);
       color: #0f172a;
       border: 1px solid #d97706;
       border-radius: 6px;
@@ -216,6 +264,7 @@
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
     }
 
+    /* Marqueur GPS + boussole */
     .gps-wrap {
       position: relative;
       width: 44px;
@@ -226,10 +275,8 @@
     }
     .gps-cone {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 44px;
-      height: 44px;
+      top: 0; left: 0;
+      width: 44px; height: 44px;
       opacity: 0;
       transition: transform 0.15s linear, opacity 0.2s ease;
       pointer-events: none;
@@ -238,8 +285,7 @@
     .gps-dot {
       position: relative;
       z-index: 2;
-      width: 18px;
-      height: 18px;
+      width: 18px; height: 18px;
       background: var(--blue);
       border: 3px solid #fff;
       border-radius: 50%;
@@ -247,7 +293,7 @@
     }
 
     .leaflet-popup-content-wrapper { border-radius: 14px; padding: 2px; }
-    .popup-box { font-family: inherit; min-width: 210px; }
+    .popup-box { font-family: inherit; min-width: 200px; }
     .popup-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
     .popup-info { font-size: 13px; color: var(--text-muted); line-height: 1.45; margin-bottom: 10px; }
     .popup-nav {
@@ -256,7 +302,79 @@
       text-decoration: none; font-size: 13px; font-weight: 600;
       padding: 9px 12px; border-radius: 10px;
     }
-    .leaflet-control-attribution { font-size: 10px; background: rgba(255, 255, 255, 0.7) !important; }
+
+    .leaflet-control-attribution {
+      font-size: 9.5px !important;
+      padding: 1px 6px !important;
+      background: rgba(255, 255, 255, 0.72) !important;
+    }
+
+    /* === Adaptation Tablette & Ordinateur (>= 768 px) === */
+    @media (min-width: 768px) {
+      .top-bar {
+        top: 16px;
+        left: 16px;
+        right: auto;
+        width: 430px;
+        gap: 10px;
+      }
+
+      .status-card { padding: 13px 16px; }
+      .layer-bar { flex-wrap: wrap; overflow-x: visible; }
+      .chip { font-size: 13px; padding: 8px 14px; }
+      .chip:hover { filter: brightness(0.95); }
+
+      .bottom-ui {
+        bottom: 24px;
+        gap: 12px;
+      }
+
+      .gps-row { padding: 0 20px; }
+      .gps-cta { height: 50px; padding: 0 18px; font-size: 15px; }
+      .gps-cta:hover { filter: brightness(1.06); }
+
+      .parcel-dock {
+        justify-content: center;
+        gap: 12px;
+        padding: 4px 20px;
+      }
+
+      .parcel-pill { min-width: 145px; padding: 11px 16px; }
+      .parcel-pill:hover { background: #fff; transform: translateY(-1px); }
+      .pill-name { font-size: 14px; }
+      .pill-meta { font-size: 12px; }
+
+      /* Boutons de zoom visibles et stylisés sur PC */
+      .leaflet-top.leaflet-right {
+        display: block;
+        top: 16px;
+        right: 16px;
+      }
+      .leaflet-control-zoom {
+        border: none !important;
+        box-shadow: var(--shadow) !important;
+        border-radius: 12px !important;
+        overflow: hidden;
+      }
+      .leaflet-control-zoom a {
+        width: 38px !important;
+        height: 38px !important;
+        line-height: 38px !important;
+        font-size: 18px !important;
+        color: var(--text-main) !important;
+        background: var(--bg-glass) !important;
+        backdrop-filter: blur(10px);
+      }
+      .leaflet-control-zoom a:hover { background: #fff !important; }
+    }
+
+    /* Très petits téléphones en hauteur (ou mode paysage sur smartphone) */
+    @media (max-height: 540px) {
+      .status-card { padding: 8px 12px; }
+      .bottom-ui { bottom: calc(16px + env(safe-area-inset-bottom)); gap: 6px; }
+      .gps-cta { height: 42px; font-size: 13.5px; padding: 0 14px; }
+      .parcel-pill { padding: 7px 11px; }
+    }
   </style>
 </head>
 <body>
@@ -266,7 +384,7 @@
     <div id="status-card" class="status-card">
       <div class="status-left">
         <span class="status-dot"></span>
-        <div style="min-width:0">
+        <div class="status-text">
           <div id="status-title" class="status-title">Le bois des Fernandez</div>
           <div id="status-sub" class="status-sub">Chargement des parcelles…</div>
         </div>
@@ -285,15 +403,18 @@
     </div>
   </div>
 
-  <button id="btn-gps" class="gps-cta" aria-label="Activer ma position GPS">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3"></circle>
-      <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
-    </svg>
-    <span id="gps-label">Me localiser</span>
-  </button>
-
-  <div id="parcel-dock" class="parcel-dock"></div>
+  <div class="bottom-ui">
+    <div class="gps-row">
+      <button id="btn-gps" class="gps-cta" aria-label="Activer ma position GPS">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+        </svg>
+        <span id="gps-label">Me localiser</span>
+      </button>
+    </div>
+    <div id="parcel-dock" class="parcel-dock"></div>
+  </div>
 
   <script>
     const TILE_CACHE = "bois-fernandez-tiles-v1";
@@ -301,23 +422,25 @@
     const PLAN_URL = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
     const CADASTRE_URL = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=PCI%20vecteur&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
 
-    // Enregistrement du Service Worker PWA
+    // Service Worker PWA
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js").catch(console.error);
       });
     }
 
-    // Détection réseau en temps réel
+    // Détection réseau
     const offlinePill = document.getElementById("offline-pill");
     const syncOnlineBadge = () => offlinePill.classList.toggle("visible", !navigator.onLine);
     window.addEventListener("online", syncOnlineBadge);
     window.addEventListener("offline", syncOnlineBadge);
     syncOnlineBadge();
 
+    // Carte + contrôle de zoom (affiché uniquement sur PC via CSS)
     const map = L.map("map", { zoomControl: false, maxZoom: 20 }).setView([43.80, 1.90], 14);
+    L.control.zoom({ position: "topright" }).addTo(map);
 
-    const ignOrtho = L.tileLayer(ORTHO_URL, { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Photo aérienne" }).addTo(map);
+    const ignOrtho = L.tileLayer(ORTHO_URL, { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN" }).addTo(map);
     const ignPlan = L.tileLayer(PLAN_URL, { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Plan" });
     const ignCadastre = L.tileLayer(CADASTRE_URL, { maxZoom: 20, maxNativeZoom: 19, opacity: 0.85, attribution: "© IGN Cadastre" });
 
@@ -342,6 +465,15 @@
         ignCadastre.addTo(map);
         btnCadastre.classList.add("cadastre-on");
       }
+    };
+
+    const getFitOptions = (maxZoom = null) => {
+      const isDesktop = window.innerWidth >= 768;
+      const opts = isDesktop
+        ? { paddingTopLeft: [60, 145], paddingBottomRight: [60, 145], duration: 0.7 }
+        : { paddingTopLeft: [24, 135], paddingBottomRight: [24, 160], duration: 0.7 };
+      if (maxZoom) opts.maxZoom = maxZoom;
+      return opts;
     };
 
     const formatSurface = m2 => {
@@ -383,7 +515,7 @@
 
       const totalM2 = data.features.reduce((s, f) => s + (Number(f.properties.surface_m2) || 0), 0);
       const totalTxt = formatSurface(totalM2);
-      defaultSub = `${data.features.length} parcelles · ${totalTxt} · Appuyez sur « Me localiser »`;
+      defaultSub = `${data.features.length} parcelles · ${totalTxt} au total`;
       document.getElementById("status-sub").textContent = defaultSub;
 
       const allPill = document.createElement("button");
@@ -391,7 +523,7 @@
       allPill.innerHTML = `<div class="pill-name">Vue globale</div><div class="pill-meta">${totalTxt}</div>`;
       allPill.onclick = () => {
         selectPill(allPill, null);
-        map.flyToBounds(parcelsLayer.getBounds(), { padding: [50, 100], duration: 0.7 });
+        map.flyToBounds(parcelsLayer.getBounds(), getFitOptions());
       };
       dock.appendChild(allPill);
 
@@ -429,7 +561,7 @@
           pill.innerHTML = `<div class="pill-name">${p.nom_affiche}</div><div class="pill-meta">${p.commune_nom} · ${surfTxt}</div>`;
           pill.onclick = () => {
             selectPill(pill, idx);
-            map.flyToBounds(layer.getBounds(), { padding: [60, 120], maxZoom: 18, duration: 0.7 });
+            map.flyToBounds(layer.getBounds(), getFitOptions(18));
           };
           dock.appendChild(pill);
 
@@ -437,11 +569,14 @@
         }
       }).addTo(map);
 
-      map.fitBounds(parcelsLayer.getBounds(), { padding: [50, 100] });
+      map.fitBounds(parcelsLayer.getBounds(), getFitOptions());
       updateEdgeDetailVisibility();
     }
 
-    // === Préchargement hors-ligne des tuiles IGN autour des 3 parcelles ===
+    // Recalcul propre lors d'une rotation d'écran
+    window.addEventListener("resize", () => map.invalidateSize());
+
+    // === Préchargement hors-ligne des tuiles IGN ===
     const OFFLINE_LEVELS = [
       { z: 14, padDeg: 0.006, layers: [ORTHO_URL, PLAN_URL] },
       { z: 15, padDeg: 0.005, layers: [ORTHO_URL, PLAN_URL] },
