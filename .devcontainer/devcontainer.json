@@ -1,7 +1,10 @@
 {
-  "name": "Carte Bois Tarn (R + Web)",
+  "name": "Carte Bois Tarn (Quarto + R + Web)",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y r-base r-cran-sf r-cran-dplyr r-cran-tibble python3",
+  "features": {
+    "ghcr.io/rocker-org/devcontainer-features/quarto-cli:1": {}
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y r-base r-cran-sf r-cran-dplyr r-cran-tibble r-cran-knitr r-cran-rmarkdown r-cran-leaflet python3",
   "forwardPorts": [8000],
   "portsAttributes": {
     "8000": {
@@ -12,7 +15,8 @@
   "customizations": {
     "vscode": {
       "extensions": [
-        "REditorSupport.r"
+        "REditorSupport.r",
+        "quarto.quarto"
       ]
     }
   }
