@@ -6,7 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#ffffff" />
-  <title>Nos bois · Tarn</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Le bois des Fernandez</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -269,7 +270,7 @@
       <div class="status-left">
         <span class="status-dot"></span>
         <div style="min-width:0">
-          <div id="status-title" class="status-title">Nos bois · Tarn</div>
+          <div id="status-title" class="status-title">Le bois des Fernandez</div>
           <div id="status-sub" class="status-sub">Chargement des parcelles…</div>
         </div>
       </div>
@@ -629,7 +630,7 @@
 
     function resetStatus() {
       statusCard.className = "status-card";
-      document.getElementById("status-title").textContent = "Nos bois · Tarn";
+      document.getElementById("status-title").textContent = "Le bois des Fernandez";
       document.getElementById("status-sub").textContent = defaultSub;
       document.getElementById("accuracy-badge").style.display = "none";
     }
