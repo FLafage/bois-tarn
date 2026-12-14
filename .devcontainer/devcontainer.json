@@ -1,0 +1,19 @@
+{
+  "name": "Carte Bois Tarn (R + Web)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y r-base r-cran-sf r-cran-dplyr r-cran-tibble python3",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "Aperçu carte",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "REditorSupport.r"
+      ]
+    }
+  }
+}
