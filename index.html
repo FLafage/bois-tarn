@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Bois Fernandez" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#ffffff" />
-  <meta name="robots" content="noindex, nofollow" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
   <title>Le bois des Fernandez</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -41,7 +45,6 @@
 
     #map { width: 100%; height: 100%; z-index: 1; }
 
-    /* Bandeau supérieur */
     .top-bar {
       position: fixed;
       top: calc(12px + env(safe-area-inset-top));
@@ -70,15 +73,8 @@
       transition: background 0.25s ease, border-color 0.25s ease;
     }
 
-    .status-card.state-inside {
-      background: var(--green-bg);
-      border-color: var(--green);
-    }
-
-    .status-card.state-outside {
-      background: var(--amber-bg);
-      border-color: var(--accent);
-    }
+    .status-card.state-inside { background: var(--green-bg); border-color: var(--green); }
+    .status-card.state-outside { background: var(--amber-bg); border-color: var(--accent); }
 
     .status-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
     .status-dot {
@@ -103,16 +99,19 @@
 
     .status-sub { font-size: 13px; color: var(--text-muted); margin-top: 3px; font-weight: 500; }
 
-    .accuracy-badge {
-      flex-shrink: 0;
-      font-size: 12px; font-weight: 700;
-      padding: 5px 10px; border-radius: 999px;
+    .status-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+
+    .accuracy-badge, .offline-pill {
+      font-size: 11.5px; font-weight: 700;
+      padding: 4px 9px; border-radius: 999px;
       background: rgba(15, 23, 42, 0.08);
       color: var(--text-main);
       display: none;
-      text-align: center;
+      white-space: nowrap;
     }
     .accuracy-badge.warn { background: #fee2e2; color: #991b1b; }
+    .offline-pill { background: #1e293b; color: #fff; }
+    .offline-pill.visible { display: inline-block; }
 
     .layer-bar {
       pointer-events: auto;
@@ -136,8 +135,9 @@
     }
     .chip.active { background: var(--text-main); color: #fff; }
     .chip.cadastre-on { background: var(--accent); color: #fff; }
+    .chip.offline-ready { background: var(--green); color: #fff; }
+    .chip.offline-busy { background: var(--blue); color: #fff; }
 
-    /* Gros bouton GPS explicite */
     .gps-cta {
       position: fixed;
       right: 14px;
@@ -163,7 +163,6 @@
     .gps-cta.recenter { background: var(--blue); }
     .gps-cta svg { width: 20px; height: 20px; flex-shrink: 0; }
 
-    /* Dock inférieur des parcelles */
     .parcel-dock {
       position: fixed;
       left: 0; right: 0;
@@ -194,7 +193,6 @@
     .pill-name { font-size: 14px; font-weight: 700; color: var(--text-main); }
     .pill-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-    /* Étiquettes parcelles et mesures de bordures */
     .parcel-label {
       background: rgba(15, 23, 42, 0.84);
       color: #fff;
@@ -218,7 +216,6 @@
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
     }
 
-    /* Marqueur GPS avec cône de direction */
     .gps-wrap {
       position: relative;
       width: 44px;
@@ -274,13 +271,17 @@
           <div id="status-sub" class="status-sub">Chargement des parcelles…</div>
         </div>
       </div>
-      <div id="accuracy-badge" class="accuracy-badge"></div>
+      <div class="status-badges">
+        <div id="accuracy-badge" class="accuracy-badge"></div>
+        <div id="offline-pill" class="offline-pill">Sans réseau</div>
+      </div>
     </div>
 
     <div class="layer-bar">
       <button id="btn-ortho" class="chip active">Photo aérienne</button>
       <button id="btn-plan" class="chip">Plan IGN</button>
       <button id="btn-cadastre" class="chip">Cadastre</button>
+      <button id="btn-offline" class="chip">Hors-ligne</button>
     </div>
   </div>
 
@@ -295,27 +296,35 @@
   <div id="parcel-dock" class="parcel-dock"></div>
 
   <script>
+    const TILE_CACHE = "bois-fernandez-tiles-v1";
+    const ORTHO_URL = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+    const PLAN_URL = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+    const CADASTRE_URL = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=PCI%20vecteur&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+
+    // Enregistrement du Service Worker PWA
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(console.error);
+      });
+    }
+
+    // Détection réseau en temps réel
+    const offlinePill = document.getElementById("offline-pill");
+    const syncOnlineBadge = () => offlinePill.classList.toggle("visible", !navigator.onLine);
+    window.addEventListener("online", syncOnlineBadge);
+    window.addEventListener("offline", syncOnlineBadge);
+    syncOnlineBadge();
+
     const map = L.map("map", { zoomControl: false, maxZoom: 20 }).setView([43.80, 1.90], 14);
 
-    // Couches IGN Géoplateforme
-    const ignOrtho = L.tileLayer(
-      "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
-      { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Photo aérienne" }
-    ).addTo(map);
-
-    const ignPlan = L.tileLayer(
-      "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
-      { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Plan" }
-    );
-
-    const ignCadastre = L.tileLayer(
-      "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=PCI%20vecteur&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
-      { maxZoom: 20, maxNativeZoom: 19, opacity: 0.85, attribution: "© IGN Cadastre" }
-    );
+    const ignOrtho = L.tileLayer(ORTHO_URL, { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Photo aérienne" }).addTo(map);
+    const ignPlan = L.tileLayer(PLAN_URL, { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Plan" });
+    const ignCadastre = L.tileLayer(CADASTRE_URL, { maxZoom: 20, maxNativeZoom: 19, opacity: 0.85, attribution: "© IGN Cadastre" });
 
     const btnOrtho = document.getElementById("btn-ortho");
     const btnPlan = document.getElementById("btn-plan");
     const btnCadastre = document.getElementById("btn-cadastre");
+    const btnOffline = document.getElementById("btn-offline");
 
     btnOrtho.onclick = () => {
       if (!map.hasLayer(ignOrtho)) { map.removeLayer(ignPlan); ignOrtho.addTo(map); ignOrtho.bringToBack(); }
@@ -361,6 +370,7 @@
       .then(data => {
         geojsonData = data;
         renderParcels(data);
+        checkOfflineReadyState();
       })
       .catch(err => {
         document.getElementById("status-sub").textContent = "Erreur de chargement de parcelles.geojson";
@@ -431,7 +441,124 @@
       updateEdgeDetailVisibility();
     }
 
-    // Longueurs des côtés & sommets visibles à fort zoom (>= 17)
+    // === Préchargement hors-ligne des tuiles IGN autour des 3 parcelles ===
+    const OFFLINE_LEVELS = [
+      { z: 14, padDeg: 0.006, layers: [ORTHO_URL, PLAN_URL] },
+      { z: 15, padDeg: 0.005, layers: [ORTHO_URL, PLAN_URL] },
+      { z: 16, padDeg: 0.004, layers: [ORTHO_URL, PLAN_URL, CADASTRE_URL] },
+      { z: 17, padDeg: 0.003, layers: [ORTHO_URL, CADASTRE_URL] },
+      { z: 18, padDeg: 0.002, layers: [ORTHO_URL, CADASTRE_URL] },
+      { z: 19, padDeg: 0.001, layers: [ORTHO_URL, CADASTRE_URL] }
+    ];
+
+    function lngToTileX(lng, z) {
+      return Math.floor(((lng + 180) / 360) * Math.pow(2, z));
+    }
+
+    function latToTileY(lat, z) {
+      const rad = (lat * Math.PI) / 180;
+      return Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z));
+    }
+
+    function buildOfflineTileUrls(data) {
+      const urls = new Set();
+      for (const feature of data.features) {
+        const b = L.geoJSON(feature).getBounds();
+        for (const lvl of OFFLINE_LEVELS) {
+          const minX = lngToTileX(b.getWest() - lvl.padDeg, lvl.z);
+          const maxX = lngToTileX(b.getEast() + lvl.padDeg, lvl.z);
+          const minY = latToTileY(b.getNorth() + lvl.padDeg, lvl.z);
+          const maxY = latToTileY(b.getSouth() - lvl.padDeg, lvl.z);
+
+          for (let x = minX; x <= maxX; x++) {
+            for (let y = minY; y <= maxY; y++) {
+              for (const tpl of lvl.layers) {
+                urls.add(tpl.replace("{z}", lvl.z).replace("{y}", y).replace("{x}", x));
+              }
+            }
+          }
+        }
+      }
+      return Array.from(urls);
+    }
+
+    async function checkOfflineReadyState() {
+      if (!("caches" in window)) {
+        btnOffline.style.display = "none";
+        return;
+      }
+      if (localStorage.getItem("bois_offline_ready") === "1") {
+        const cache = await caches.open(TILE_CACHE);
+        const keys = await cache.keys();
+        if (keys.length > 50) {
+          btnOffline.classList.add("offline-ready");
+          btnOffline.textContent = "Hors-ligne ✓";
+        }
+      }
+    }
+
+    let isCachingTiles = false;
+    btnOffline.onclick = async () => {
+      if (isCachingTiles || !geojsonData) return;
+      if (!navigator.onLine) {
+        alert(
+          localStorage.getItem("bois_offline_ready") === "1"
+            ? "La carte des 3 bois est déjà enregistrée pour le mode hors-ligne."
+            : "Connectez-vous au Wi-Fi ou à la 4G une première fois pour télécharger la carte."
+        );
+        return;
+      }
+
+      isCachingTiles = true;
+      btnOffline.classList.remove("offline-ready");
+      btnOffline.classList.add("offline-busy");
+
+      try {
+        const cache = await caches.open(TILE_CACHE);
+        const urls = buildOfflineTileUrls(geojsonData);
+        let done = 0;
+        let failed = 0;
+        const BATCH = 8;
+
+        for (let i = 0; i < urls.length; i += BATCH) {
+          const slice = urls.slice(i, i + BATCH);
+          await Promise.all(slice.map(async url => {
+            try {
+              const existing = await cache.match(url);
+              if (!existing) {
+                const res = await fetch(url, { mode: "no-cors" });
+                if (res && (res.ok || res.type === "opaque")) {
+                  await cache.put(url, res);
+                }
+              }
+            } catch (_) {
+              failed++;
+            } finally {
+              done++;
+            }
+          }));
+          const pct = Math.round((done / urls.length) * 100);
+          btnOffline.textContent = `Téléchargement ${pct} %`;
+        }
+
+        btnOffline.classList.remove("offline-busy");
+        if (failed < urls.length * 0.2) {
+          localStorage.setItem("bois_offline_ready", "1");
+          btnOffline.classList.add("offline-ready");
+          btnOffline.textContent = "Hors-ligne ✓";
+        } else {
+          btnOffline.textContent = "Réessayer hors-ligne";
+        }
+      } catch (e) {
+        console.error(e);
+        btnOffline.classList.remove("offline-busy");
+        btnOffline.textContent = "Hors-ligne";
+      } finally {
+        isCachingTiles = false;
+      }
+    };
+
+    // === Mesures des bordures à fort zoom ===
     function addBoundaryMeasurements(geom) {
       for (const rings of getPolygons(geom)) {
         const outer = rings[0];

@@ -1,0 +1,19 @@
+{
+  "name": "Le bois des Fernandez",
+  "short_name": "Bois Fernandez",
+  "description": "Repérage GPS hors-ligne des parcelles forestières du Tarn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14532d",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
