@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Nos bois · Tarn</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    :root {
+      --bg-glass: rgba(255, 255, 255, 0.94);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --accent: #d97706;
+      --green: #15803d;
+      --green-bg: rgba(240, 253, 244, 0.96);
+      --amber-bg: rgba(255, 251, 235, 0.96);
+      --blue: #2563eb;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      color: var(--text-main);
+      background: #e2e8f0;
+    }
+
+    #map { width: 100%; height: 100%; z-index: 1; }
+
+    /* Bandeau supérieur */
+    .top-bar {
+      position: fixed;
+      top: calc(12px + env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .status-card {
+      pointer-events: auto;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: var(--radius);
+      padding: 13px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      transition: background 0.25s ease, border-color 0.25s ease;
+    }
+
+    .status-card.state-inside {
+      background: var(--green-bg);
+      border-color: var(--green);
+    }
+
+    .status-card.state-outside {
+      background: var(--amber-bg);
+      border-color: var(--accent);
+    }
+
+    .status-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .status-dot {
+      width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
+      background: var(--accent);
+    }
+    .status-card.state-inside .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 0 5px rgba(21, 128, 61, 0.2);
+    }
+    .status-card.state-outside .status-dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 5px rgba(217, 119, 6, 0.2);
+    }
+
+    .status-title {
+      font-size: 16px; font-weight: 800; line-height: 1.2;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .status-card.state-inside .status-title { color: #14532d; }
+    .status-card.state-outside .status-title { color: #92400e; }
+
+    .status-sub { font-size: 13px; color: var(--text-muted); margin-top: 3px; font-weight: 500; }
+
+    .accuracy-badge {
+      flex-shrink: 0;
+      font-size: 12px; font-weight: 700;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.08);
+      color: var(--text-main);
+      display: none;
+      text-align: center;
+    }
+    .accuracy-badge.warn { background: #fee2e2; color: #991b1b; }
+
+    .layer-bar {
+      pointer-events: auto;
+      display: flex;
+      gap: 6px;
+      align-self: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      border: none;
+      background: var(--bg-glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text-main);
+      font-size: 13px; font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+      cursor: pointer;
+    }
+    .chip.active { background: var(--text-main); color: #fff; }
+    .chip.cadastre-on { background: var(--accent); color: #fff; }
+
+    /* Gros bouton GPS explicite */
+    .gps-cta {
+      position: fixed;
+      right: 14px;
+      bottom: calc(96px + env(safe-area-inset-bottom));
+      z-index: 1000;
+      height: 52px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      background: var(--blue);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+    .gps-cta:active { transform: scale(0.96); }
+    .gps-cta.tracking { background: var(--text-main); }
+    .gps-cta.recenter { background: var(--blue); }
+    .gps-cta svg { width: 20px; height: 20px; flex-shrink: 0; }
+
+    /* Dock inférieur des parcelles */
+    .parcel-dock {
+      position: fixed;
+      left: 0; right: 0;
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      z-index: 1000;
+      display: flex;
+      gap: 10px;
+      padding: 4px 14px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .parcel-dock::-webkit-scrollbar { display: none; }
+
+    .parcel-pill {
+      flex: 0 0 auto;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid transparent;
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      text-align: left;
+      min-width: 122px;
+    }
+    .parcel-pill.active { border-color: var(--accent); background: #fff; }
+    .pill-name { font-size: 14px; font-weight: 700; color: var(--text-main); }
+    .pill-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Étiquettes parcelles et mesures de bordures */
+    .parcel-label {
+      background: rgba(15, 23, 42, 0.84);
+      color: #fff;
+      border: 1.5px solid #fbbf24;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .edge-label {
+      background: rgba(255, 255, 255, 0.9);
+      color: #0f172a;
+      border: 1px solid #d97706;
+      border-radius: 6px;
+      padding: 1px 5px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Marqueur GPS avec cône de direction */
+    .gps-wrap {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .gps-cone {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 44px;
+      height: 44px;
+      opacity: 0;
+      transition: transform 0.15s linear, opacity 0.2s ease;
+      pointer-events: none;
+    }
+    .gps-cone.visible { opacity: 1; }
+    .gps-dot {
+      position: relative;
+      z-index: 2;
+      width: 18px;
+      height: 18px;
+      background: var(--blue);
+      border: 3px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.28), 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    .leaflet-popup-content-wrapper { border-radius: 14px; padding: 2px; }
+    .popup-box { font-family: inherit; min-width: 210px; }
+    .popup-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+    .popup-info { font-size: 13px; color: var(--text-muted); line-height: 1.45; margin-bottom: 10px; }
+    .popup-nav {
+      display: inline-block; width: 100%; text-align: center;
+      background: var(--text-main); color: #fff !important;
+      text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 9px 12px; border-radius: 10px;
+    }
+    .leaflet-control-attribution { font-size: 10px; background: rgba(255, 255, 255, 0.7) !important; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="top-bar">
+    <div id="status-card" class="status-card">
+      <div class="status-left">
+        <span class="status-dot"></span>
+        <div style="min-width:0">
+          <div id="status-title" class="status-title">Nos bois · Tarn</div>
+          <div id="status-sub" class="status-sub">Chargement des parcelles…</div>
+        </div>
+      </div>
+      <div id="accuracy-badge" class="accuracy-badge"></div>
+    </div>
+
+    <div class="layer-bar">
+      <button id="btn-ortho" class="chip active">Photo aérienne</button>
+      <button id="btn-plan" class="chip">Plan IGN</button>
+      <button id="btn-cadastre" class="chip">Cadastre</button>
+    </div>
+  </div>
+
+  <button id="btn-gps" class="gps-cta" aria-label="Activer ma position GPS">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+    </svg>
+    <span id="gps-label">Me localiser</span>
+  </button>
+
+  <div id="parcel-dock" class="parcel-dock"></div>
+
+  <script>
+    const map = L.map("map", { zoomControl: false, maxZoom: 20 }).setView([43.80, 1.90], 14);
+
+    // Couches IGN Géoplateforme
+    const ignOrtho = L.tileLayer(
+      "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+      { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Photo aérienne" }
+    ).addTo(map);
+
+    const ignPlan = L.tileLayer(
+      "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+      { maxZoom: 20, maxNativeZoom: 19, attribution: "© IGN Plan" }
+    );
+
+    const ignCadastre = L.tileLayer(
+      "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=PCI%20vecteur&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+      { maxZoom: 20, maxNativeZoom: 19, opacity: 0.85, attribution: "© IGN Cadastre" }
+    );
+
+    const btnOrtho = document.getElementById("btn-ortho");
+    const btnPlan = document.getElementById("btn-plan");
+    const btnCadastre = document.getElementById("btn-cadastre");
+
+    btnOrtho.onclick = () => {
+      if (!map.hasLayer(ignOrtho)) { map.removeLayer(ignPlan); ignOrtho.addTo(map); ignOrtho.bringToBack(); }
+      btnOrtho.classList.add("active"); btnPlan.classList.remove("active");
+    };
+    btnPlan.onclick = () => {
+      if (!map.hasLayer(ignPlan)) { map.removeLayer(ignOrtho); ignPlan.addTo(map); ignPlan.bringToBack(); }
+      btnPlan.classList.add("active"); btnOrtho.classList.remove("active");
+    };
+    btnCadastre.onclick = () => {
+      if (map.hasLayer(ignCadastre)) {
+        map.removeLayer(ignCadastre);
+        btnCadastre.classList.remove("cadastre-on");
+      } else {
+        ignCadastre.addTo(map);
+        btnCadastre.classList.add("cadastre-on");
+      }
+    };
+
+    const formatSurface = m2 => {
+      const val = Number(m2);
+      if (!Number.isFinite(val)) return "";
+      return val >= 10000
+        ? `${(val / 10000).toFixed(2).replace(".", ",")} ha`
+        : `${(val / 100).toFixed(2).replace(".", ",")} a`;
+    };
+
+    const formatDist = m => m >= 1000
+      ? `${(m / 1000).toFixed(1).replace(".", ",")} km`
+      : `${Math.max(1, Math.round(m))} m`;
+
+    let geojsonData = null;
+    let parcelsLayer = null;
+    const edgeDetailLayer = L.layerGroup();
+    const layerByIndex = [];
+    let defaultSub = "";
+
+    const styleDefault = { color: "#fbbf24", weight: 4, opacity: 1, fillColor: "#f59e0b", fillOpacity: 0.22 };
+    const styleActive  = { color: "#ffffff", weight: 5, opacity: 1, fillColor: "#fbbf24", fillOpacity: 0.32 };
+
+    fetch("./parcelles.geojson")
+      .then(r => { if (!r.ok) throw new Error("parcelles.geojson introuvable"); return r.json(); })
+      .then(data => {
+        geojsonData = data;
+        renderParcels(data);
+      })
+      .catch(err => {
+        document.getElementById("status-sub").textContent = "Erreur de chargement de parcelles.geojson";
+        console.error(err);
+      });
+
+    function renderParcels(data) {
+      const dock = document.getElementById("parcel-dock");
+      dock.innerHTML = "";
+
+      const totalM2 = data.features.reduce((s, f) => s + (Number(f.properties.surface_m2) || 0), 0);
+      const totalTxt = formatSurface(totalM2);
+      defaultSub = `${data.features.length} parcelles · ${totalTxt} · Appuyez sur « Me localiser »`;
+      document.getElementById("status-sub").textContent = defaultSub;
+
+      const allPill = document.createElement("button");
+      allPill.className = "parcel-pill active";
+      allPill.innerHTML = `<div class="pill-name">Vue globale</div><div class="pill-meta">${totalTxt}</div>`;
+      allPill.onclick = () => {
+        selectPill(allPill, null);
+        map.flyToBounds(parcelsLayer.getBounds(), { padding: [50, 100], duration: 0.7 });
+      };
+      dock.appendChild(allPill);
+
+      parcelsLayer = L.geoJSON(data, {
+        style: () => styleDefault,
+        onEachFeature: (feature, layer) => {
+          const p = feature.properties;
+          const idx = layerByIndex.length;
+          layerByIndex.push(layer);
+
+          const center = layer.getBounds().getCenter();
+          const surfTxt = formatSurface(p.surface_m2);
+          const surfM2 = Number(p.surface_m2).toLocaleString("fr-FR");
+
+          layer.bindTooltip(p.ref_courte || p.nom_affiche, {
+            permanent: true, direction: "center", className: "parcel-label"
+          });
+
+          layer.bindPopup(`
+            <div class="popup-box">
+              <div class="popup-title">${p.nom_affiche}</div>
+              <div class="popup-info">
+                <strong>${p.commune_nom}</strong> · Parcelle <strong>${p.ref_courte}</strong><br/>
+                Surface : <strong>${surfTxt}</strong> (${surfM2} m²)
+              </div>
+              <a class="popup-nav" target="_blank" rel="noopener"
+                 href="https://www.google.com/maps/dir/?api=1&destination=${center.lat.toFixed(6)},${center.lng.toFixed(6)}">
+                Itinéraire voiture (Google Maps)
+              </a>
+            </div>
+          `);
+
+          const pill = document.createElement("button");
+          pill.className = "parcel-pill";
+          pill.innerHTML = `<div class="pill-name">${p.nom_affiche}</div><div class="pill-meta">${p.commune_nom} · ${surfTxt}</div>`;
+          pill.onclick = () => {
+            selectPill(pill, idx);
+            map.flyToBounds(layer.getBounds(), { padding: [60, 120], maxZoom: 18, duration: 0.7 });
+          };
+          dock.appendChild(pill);
+
+          addBoundaryMeasurements(feature.geometry);
+        }
+      }).addTo(map);
+
+      map.fitBounds(parcelsLayer.getBounds(), { padding: [50, 100] });
+      updateEdgeDetailVisibility();
+    }
+
+    // Longueurs des côtés & sommets visibles à fort zoom (>= 17)
+    function addBoundaryMeasurements(geom) {
+      for (const rings of getPolygons(geom)) {
+        const outer = rings[0];
+        for (let i = 0; i < outer.length - 1; i++) {
+          const a = outer[i], b = outer[i + 1];
+          const len = haversineMeters(a[1], a[0], b[1], b[0]);
+
+          L.circleMarker([a[1], a[0]], {
+            radius: 3.5, color: "#fff", weight: 1.5, fillColor: "#d97706", fillOpacity: 1, interactive: false
+          }).addTo(edgeDetailLayer);
+
+          if (len >= 18) {
+            const midLat = (a[1] + b[1]) / 2;
+            const midLng = (a[0] + b[0]) / 2;
+            L.marker([midLat, midLng], {
+              interactive: false,
+              icon: L.divIcon({
+                className: "",
+                html: `<div class="edge-label">${Math.round(len)} m</div>`,
+                iconSize: [44, 18],
+                iconAnchor: [22, 9]
+              })
+            }).addTo(edgeDetailLayer);
+          }
+        }
+      }
+    }
+
+    function updateEdgeDetailVisibility() {
+      if (map.getZoom() >= 17) {
+        if (!map.hasLayer(edgeDetailLayer)) edgeDetailLayer.addTo(map);
+      } else {
+        if (map.hasLayer(edgeDetailLayer)) map.removeLayer(edgeDetailLayer);
+      }
+    }
+    map.on("zoomend", updateEdgeDetailVisibility);
+
+    function selectPill(activeEl, activeIdx) {
+      document.querySelectorAll(".parcel-pill").forEach(el => el.classList.remove("active"));
+      activeEl.classList.add("active");
+      layerByIndex.forEach((l, i) => l.setStyle(i === activeIdx ? styleActive : styleDefault));
+    }
+
+    // === Géolocalisation temps réel + boussole + guide vers la bordure ===
+    let watchId = null;
+    let autoFollow = true;
+    let userMarker = null;
+    let accuracyCircle = null;
+    let guideLine = null;
+    let wakeLock = null;
+    let compassHeading = null;
+
+    const btnGps = document.getElementById("btn-gps");
+    const gpsLabel = document.getElementById("gps-label");
+    const statusCard = document.getElementById("status-card");
+
+    map.on("dragstart", () => {
+      if (watchId !== null) {
+        autoFollow = false;
+        btnGps.classList.remove("tracking");
+        btnGps.classList.add("recenter");
+        gpsLabel.textContent = "Recentrer sur moi";
+      }
+    });
+
+    function applyHeading(deg) {
+      if (!Number.isFinite(deg)) return;
+      compassHeading = deg;
+      const cone = document.getElementById("gps-cone");
+      if (cone) {
+        cone.classList.add("visible");
+        cone.style.transform = `rotate(${deg}deg)`;
+      }
+    }
+
+    function handleOrientation(e) {
+      if (typeof e.webkitCompassHeading === "number") {
+        applyHeading(e.webkitCompassHeading);
+      } else if (e.absolute && typeof e.alpha === "number") {
+        applyHeading((360 - e.alpha) % 360);
+      }
+    }
+
+    async function enableCompass() {
+      try {
+        if (typeof DeviceOrientationEvent !== "undefined" &&
+            typeof DeviceOrientationEvent.requestPermission === "function") {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm !== "granted") return;
+        }
+        window.addEventListener("deviceorientationabsolute", handleOrientation, true);
+        window.addEventListener("deviceorientation", handleOrientation, true);
+      } catch (_) {}
+    }
+
+    function disableCompass() {
+      window.removeEventListener("deviceorientationabsolute", handleOrientation, true);
+      window.removeEventListener("deviceorientation", handleOrientation, true);
+      compassHeading = null;
+    }
+
+    async function acquireWakeLock() {
+      if ("wakeLock" in navigator) {
+        try { wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
+      }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLock) { try { wakeLock.release(); } catch (_) {} wakeLock = null; }
+    }
+
+    btnGps.onclick = async () => {
+      if (!navigator.geolocation) {
+        alert("La géolocalisation n'est pas disponible sur cet appareil.");
+        return;
+      }
+
+      if (watchId !== null) {
+        if (!autoFollow && userMarker) {
+          autoFollow = true;
+          btnGps.classList.remove("recenter");
+          btnGps.classList.add("tracking");
+          gpsLabel.textContent = "Arrêter le GPS";
+          map.flyTo(userMarker.getLatLng(), Math.max(map.getZoom(), 18), { duration: 0.6 });
+          return;
+        }
+        stopGps();
+        return;
+      }
+
+      autoFollow = true;
+      btnGps.classList.add("tracking");
+      gpsLabel.textContent = "Arrêter le GPS";
+      document.getElementById("status-title").textContent = "Recherche du signal GPS…";
+      document.getElementById("status-sub").textContent = "Patientez quelques secondes à découvert";
+
+      await enableCompass();
+      acquireWakeLock();
+
+      watchId = navigator.geolocation.watchPosition(
+        pos => {
+          const { latitude: lat, longitude: lng, accuracy, heading } = pos.coords;
+          const latlng = [lat, lng];
+
+          if (!userMarker) {
+            userMarker = L.marker(latlng, {
+              zIndexOffset: 1000,
+              interactive: false,
+              icon: L.divIcon({
+                className: "",
+                iconSize: [44, 44],
+                iconAnchor: [22, 22],
+                html: `
+                  <div class="gps-wrap">
+                    <svg id="gps-cone" class="gps-cone" viewBox="0 0 44 44">
+                      <path d="M22 2 L32 22 L22 18 L12 22 Z" fill="rgba(37, 99, 235, 0.55)" />
+                    </svg>
+                    <div class="gps-dot"></div>
+                  </div>`
+              })
+            }).addTo(map);
+
+            accuracyCircle = L.circle(latlng, {
+              radius: accuracy, color: "#2563eb", weight: 1.5, fillColor: "#3b82f6", fillOpacity: 0.14, interactive: false
+            }).addTo(map);
+          } else {
+            userMarker.setLatLng(latlng);
+            accuracyCircle.setLatLng(latlng).setRadius(accuracy);
+          }
+
+          if (compassHeading === null && Number.isFinite(heading)) applyHeading(heading);
+          if (autoFollow) map.setView(latlng, Math.max(map.getZoom(), 18), { animate: true });
+
+          updateProximityStatus(lat, lng, accuracy);
+        },
+        () => {
+          stopGps();
+          document.getElementById("status-title").textContent = "GPS non autorisé";
+          document.getElementById("status-sub").textContent = "Activez la localisation dans les réglages du téléphone.";
+        },
+        { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+      );
+    };
+
+    function stopGps() {
+      if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+      disableCompass();
+      releaseWakeLock();
+      btnGps.classList.remove("tracking", "recenter");
+      gpsLabel.textContent = "Me localiser";
+      if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+      if (accuracyCircle) { map.removeLayer(accuracyCircle); accuracyCircle = null; }
+      if (guideLine) { map.removeLayer(guideLine); guideLine = null; }
+      resetStatus();
+    }
+
+    function resetStatus() {
+      statusCard.className = "status-card";
+      document.getElementById("status-title").textContent = "Nos bois · Tarn";
+      document.getElementById("status-sub").textContent = defaultSub;
+      document.getElementById("accuracy-badge").style.display = "none";
+    }
+
+    function updateProximityStatus(lat, lng, accuracy) {
+      const badge = document.getElementById("accuracy-badge");
+      const acc = Math.round(accuracy);
+      badge.style.display = "inline-block";
+      badge.textContent = `GPS ±${acc} m`;
+      badge.className = acc > 15 ? "accuracy-badge warn" : "accuracy-badge";
+
+      if (!geojsonData || !geojsonData.features.length) return;
+
+      let insideFeature = null;
+      let insideBorder = null;
+      let nearestFeature = null;
+      let nearestOutside = null;
+
+      for (const f of geojsonData.features) {
+        const res = analyzeGeometry(lat, lng, f.geometry);
+        if (res.inside) {
+          insideFeature = f;
+          insideBorder = res.nearest;
+          break;
+        }
+        if (!nearestOutside || res.nearest.dist < nearestOutside.dist) {
+          nearestOutside = res.nearest;
+          nearestFeature = f;
+        }
+      }
+
+      const title = document.getElementById("status-title");
+      const sub = document.getElementById("status-sub");
+
+      if (insideFeature) {
+        const p = insideFeature.properties;
+        statusCard.className = "status-card state-inside";
+        title.textContent = "Vous êtes sur votre bois";
+        sub.textContent = `${p.nom_affiche} · Bordure à ~${formatDist(insideBorder.dist)}`;
+        drawGuideLine([lat, lng], [insideBorder.lat, insideBorder.lng], insideBorder.dist, "#16a34a");
+      } else if (nearestFeature) {
+        const p = nearestFeature.properties;
+        statusCard.className = "status-card state-outside";
+        title.textContent = "Hors de vos parcelles";
+        sub.textContent = `À ${formatDist(nearestOutside.dist)} de ${p.nom_affiche}`;
+        drawGuideLine([lat, lng], [nearestOutside.lat, nearestOutside.lng], nearestOutside.dist, "#ea580c");
+      }
+    }
+
+    function drawGuideLine(fromLatLng, toLatLng, distMeters, color) {
+      if (distMeters > 500) {
+        if (guideLine) { map.removeLayer(guideLine); guideLine = null; }
+        return;
+      }
+      if (!guideLine) {
+        guideLine = L.polyline([fromLatLng, toLatLng], {
+          color, weight: 3, dashArray: "7, 7", opacity: 0.9, interactive: false
+        }).addTo(map);
+      } else {
+        guideLine.setLatLngs([fromLatLng, toLatLng]).setStyle({ color });
+      }
+    }
+
+    // === Fonctions géométriques ===
+    function getPolygons(geom) {
+      if (geom.type === "Polygon") return [geom.coordinates];
+      if (geom.type === "MultiPolygon") return geom.coordinates;
+      return [];
+    }
+
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function pointInRing(x, y, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1];
+        const xj = ring[j][0], yj = ring[j][1];
+        const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function nearestPointOnSegment(lat, lng, a, b) {
+      const ky = 111320;
+      const kx = Math.cos(lat * Math.PI / 180) * 111320;
+      const ax = (a[0] - lng) * kx, ay = (a[1] - lat) * ky;
+      const bx = (b[0] - lng) * kx, by = (b[1] - lat) * ky;
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      let t = lenSq > 0 ? -(ax * dx + ay * dy) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const px = ax + t * dx, py = ay + t * dy;
+      return {
+        dist: Math.hypot(px, py),
+        lat: a[1] + t * (b[1] - a[1]),
+        lng: a[0] + t * (b[0] - a[0])
+      };
+    }
+
+    function analyzeGeometry(lat, lng, geom) {
+      let inside = false;
+      let nearest = { dist: Infinity, lat, lng };
+
+      for (const rings of getPolygons(geom)) {
+        const inOuter = pointInRing(lng, lat, rings[0]);
+        const inHole = rings.slice(1).some(h => pointInRing(lng, lat, h));
+        if (inOuter && !inHole) inside = true;
+
+        for (const ring of rings) {
+          for (let i = 0; i < ring.length - 1; i++) {
+            const cand = nearestPointOnSegment(lat, lng, ring[i], ring[i + 1]);
+            if (cand.dist < nearest.dist) nearest = cand;
+          }
+        }
+      }
+      return { inside, nearest };
+    }
+  </script>
+</body>
+</html>

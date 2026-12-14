@@ -1,0 +1,236 @@
+---
+title: "Préparation des parcelles cadastrales du Tarn"
+subtitle: "Extraction IGN / Etalab, contrôle des contenances et export GeoJSON"
+date: today
+date-format: "D MMMM YYYY"
+lang: fr
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-title: "Étapes"
+    number-sections: true
+    code-fold: show
+    code-summary: "Afficher / masquer le code"
+    embed-resources: true
+    df-print: kable
+execute:
+  warning: false
+  message: false
+---
+
+## Objectif
+
+Ce document génère le fichier `parcelles.geojson` utilisé par la carte mobile (`index.html`), en contrôlant la cohérence entre les relevés cadastraux et les géométries officielles.
+
+---
+
+## Paramètres et dépendances
+
+```{r}
+#| label: setup
+library(sf)
+library(dplyr)
+library(tibble)
+library(knitr)
+library(leaflet)
+
+FICHIER_SORTIE <- "parcelles.geojson"
+```
+
+```{r}
+#| label: referentiel-parcelles
+mes_parcelles <- tribble(
+  ~nom,                ~commune,   ~code_insee, ~section, ~numero, ~contenance_releve_m2,
+  "Succurlet (ZO 34)", "Peyrole",  "81208",     "ZO",     34,      2320,
+  "Succurlet (ZO 35)", "Peyrole",  "81208",     "ZO",     35,      16700,
+  "Puybegon (C 216)",  "Puybegon", "81215",     "C",      216,     1072
+)
+
+kable(
+  mes_parcelles,
+  col.names = c("Nom affiché", "Commune", "Code INSEE", "Section", "Numéro", "Contenance relevé (m²)")
+)
+```
+
+---
+
+## Extraction des contours (API IGN avec secours Etalab)
+
+```{r}
+#| label: fonction-extraction
+lire_via_ign <- function(insee, sec_api, num_api) {
+  url <- paste0(
+    "https://apicarto.ign.fr/api/cadastre/parcelle?",
+    "code_insee=", insee,
+    "&section=", sec_api,
+    "&numero=", num_api
+  )
+  tmp <- tempfile(fileext = ".geojson")
+  on.exit(unlink(tmp), add = TRUE)
+
+  ok <- tryCatch({
+    download.file(url, destfile = tmp, method = "libcurl", quiet = TRUE)
+    TRUE
+  }, error = function(e) FALSE)
+
+  if (!ok || !file.exists(tmp) || file.info(tmp)$size == 0) return(NULL)
+  res <- tryCatch(st_read(tmp, quiet = TRUE), error = function(e) NULL)
+  if (is.null(res) || nrow(res) == 0) return(NULL)
+  res
+}
+
+lire_via_etalab <- function(insee, sec_clean, num_int) {
+  dept <- substr(insee, 1, 2)
+  url <- paste0(
+    "https://cadastre.data.gouv.fr/data/etalab-cadastre/latest/geojson/communes/",
+    dept, "/", insee, "/cadastre-", insee, "-parcelles.json.gz"
+  )
+  tmp_gz <- tempfile(fileext = ".json.gz")
+  tmp_json <- tempfile(fileext = ".geojson")
+  on.exit(unlink(c(tmp_gz, tmp_json)), add = TRUE)
+
+  download.file(url, destfile = tmp_gz, method = "libcurl", quiet = TRUE)
+  con <- gzfile(tmp_gz, open = "rb")
+  lignes <- readLines(con, warn = FALSE, encoding = "UTF-8")
+  close(con)
+  writeLines(lignes, tmp_json, useBytes = TRUE)
+
+  commune_sf <- st_read(tmp_json, quiet = TRUE)
+  sec_norm <- toupper(sub("^0+", "", sec_clean))
+
+  commune_sf |>
+    filter(
+      toupper(sub("^0+", "", as.character(section))) == sec_norm,
+      suppressWarnings(as.integer(as.character(numero))) == num_int
+    )
+}
+
+recuperer_parcelle <- function(nom_in, commune_in, insee, sec_in, num_in, contenance_m2_in) {
+  sec_clean <- toupper(trimws(sec_in))
+  sec_api   <- if (nchar(sec_clean) == 1) paste0("0", sec_clean) else sec_clean
+  num_int   <- as.integer(num_in)
+  num_api   <- sprintf("%04d", num_int)
+
+  source_utilisee <- "API IGN"
+  res <- lire_via_ign(insee, sec_api, num_api)
+
+  if (is.null(res) || nrow(res) == 0) {
+    source_utilisee <- "Etalab"
+    res <- lire_via_etalab(insee, sec_clean, num_int)
+  }
+
+  if (is.null(res) || nrow(res) == 0) {
+    stop("Parcelle introuvable sur IGN et Etalab : ", commune_in, " ", sec_clean, " ", num_int)
+  }
+
+  res <- res[1, ]
+  surf_geom_m2 <- round(as.numeric(st_area(st_transform(res, 2154))))
+  contenance_ign <- if ("contenance" %in% names(res)) as.numeric(res$contenance[1]) else NA_real_
+
+  res |>
+    st_transform(4326) |>
+    mutate(
+      nom_affiche    = nom_in,
+      commune_nom    = commune_in,
+      code_insee     = insee,
+      section        = sec_clean,
+      numero         = num_int,
+      ref_courte     = paste0(sec_clean, " ", num_int),
+      surface_m2     = contenance_m2_in,
+      surface_ha     = round(contenance_m2_in / 10000, 4),
+      contenance_ign = contenance_ign,
+      surf_geom_m2   = surf_geom_m2,
+      ecart_ign_m2   = contenance_ign - contenance_m2_in,
+      source         = source_utilisee
+    ) |>
+    select(
+      nom_affiche, commune_nom, code_insee, section, numero, ref_courte,
+      surface_m2, surface_ha, contenance_ign, surf_geom_m2, ecart_ign_m2, source
+    )
+}
+```
+
+```{r}
+#| label: execution-extraction
+parcelles_sf <- Map(
+  recuperer_parcelle,
+  mes_parcelles$nom,
+  mes_parcelles$commune,
+  mes_parcelles$code_insee,
+  mes_parcelles$section,
+  mes_parcelles$numero,
+  mes_parcelles$contenance_releve_m2
+) |>
+  bind_rows()
+```
+
+---
+
+## Contrôle qualité des surfaces
+
+```{r}
+#| label: controle-surfaces
+tableau_controle <- parcelles_sf |>
+  st_drop_geometry() |>
+  select(
+    `Parcelle`           = nom_affiche,
+    `Commune`            = commune_nom,
+    `Référence`          = ref_courte,
+    `Source`             = source,
+    `Relevé (m²)`        = surface_m2,
+    `Cadastre (m²)`      = contenance_ign,
+    `Écart (m²)`         = ecart_ign_m2,
+    `Géométrie L93 (m²)` = surf_geom_m2
+  )
+
+kable(tableau_controle, format.args = list(big.mark = " "))
+```
+
+**Surface totale cumulée :** `r format(sum(parcelles_sf$surface_m2), big.mark = " ")` m², soit **`r format(round(sum(parcelles_sf$surface_ha), 2), decimal.mark = ",")` ha**.
+
+---
+
+## Visualisation de contrôle
+
+```{r}
+#| label: carte-controle
+#| fig-height: 5
+ign_ortho <- paste0(
+  "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0",
+  "&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg",
+  "&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"
+)
+
+leaflet(parcelles_sf) |>
+  addTiles(urlTemplate = ign_ortho, attribution = "© IGN Photo aérienne") |>
+  addPolygons(
+    color = "#fbbf24",
+    weight = 3,
+    fillColor = "#f59e0b",
+    fillOpacity = 0.28,
+    label = ~paste0(nom_affiche, " — ", format(surface_m2, big.mark = " "), " m²")
+  )
+```
+
+---
+
+## Export GeoJSON
+
+```{r}
+#| label: export-geojson
+parcelles_export <- parcelles_sf |>
+  select(nom_affiche, commune_nom, code_insee, section, numero, ref_courte, surface_m2, surface_ha)
+
+st_write(
+  parcelles_export,
+  dsn = FICHIER_SORTIE,
+  driver = "GeoJSON",
+  delete_dsn = TRUE,
+  quiet = TRUE
+)
+
+taille_ko <- round(file.info(FICHIER_SORTIE)$size / 1024, 1)
+```
+
+Fichier généré : **`r FICHIER_SORTIE`** (`r nrow(parcelles_export)` parcelles, `r taille_ko` Ko).

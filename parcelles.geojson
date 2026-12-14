@@ -1,0 +1,10 @@
+{
+"type": "FeatureCollection",
+"name": "parcelles",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "nom_affiche": "Succurlet (ZO 34)", "commune_nom": "Peyrole", "code_insee": "81208", "section": "ZO", "numero": 34, "ref_courte": "ZO 34", "surface_m2": 2320.0, "surface_ha": 0.232 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 1.9190731, 43.8015625 ], [ 1.9190292, 43.8015862 ], [ 1.9188527, 43.801679 ], [ 1.9188236, 43.8016868 ], [ 1.918295, 43.8009111 ], [ 1.9182843, 43.8008952 ], [ 1.918548, 43.8007948 ], [ 1.9190588, 43.8015429 ], [ 1.9190731, 43.8015625 ] ] ] } },
+{ "type": "Feature", "properties": { "nom_affiche": "Succurlet (ZO 35)", "commune_nom": "Peyrole", "code_insee": "81208", "section": "ZO", "numero": 35, "ref_courte": "ZO 35", "surface_m2": 16700.0, "surface_ha": 1.67 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 1.91882362, 43.80168675 ], [ 1.91829504, 43.80091113 ], [ 1.91828428, 43.80089519 ], [ 1.9182804, 43.80089659 ], [ 1.91824255, 43.80085464 ], [ 1.91822523, 43.80082432 ], [ 1.91788743, 43.80028323 ], [ 1.91788537, 43.80028015 ], [ 1.91706277, 43.80055097 ], [ 1.91670701, 43.80066983 ], [ 1.91764837, 43.80194364 ], [ 1.91772451, 43.80192568 ], [ 1.91873892, 43.80170436 ], [ 1.91881813, 43.80168823 ], [ 1.91882362, 43.80168675 ] ] ] ] } },
+{ "type": "Feature", "properties": { "nom_affiche": "Puybegon (C 216)", "commune_nom": "Puybegon", "code_insee": "81215", "section": "C", "numero": 216, "ref_courte": "C 216", "surface_m2": 1072.0, "surface_ha": 0.1072 }, "geometry": { "type": "MultiPolygon", "coordinates": [ [ [ [ 1.92111695, 43.79419026 ], [ 1.9209364, 43.79467904 ], [ 1.92126115, 43.79460117 ], [ 1.9213153, 43.79416711 ], [ 1.92121033, 43.79417984 ], [ 1.9211213, 43.79419003 ], [ 1.92111695, 43.79419026 ] ] ] ] } }
+]
+}
